@@ -11,5 +11,6 @@ Feelime 官网首页（https://feelime.github.io/ ）。
 
 ```bash
 cp ../feelime/app/src/main/assets/keyboard/{VERSION,index.html,keyboard.css,keyboard.js} kb-preview-src/
+cp ../feelime/app/src/main/assets/addon-face/direct-layout-v2.{css,js} addon-face/
 git commit -am "sync keyboard 3.x.y" && git push
 ```
