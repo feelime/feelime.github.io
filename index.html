@@ -150,7 +150,7 @@
     .download-card > .icon:last-child { margin-left: auto; width: 20px; height: 20px; }
     .download-card h3 { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
     /* APK 卡双动作：GitHub 直链 + ghproxy 镜像（整卡不再是链接，拆成两个按钮）。 */
-    .dl-actions { margin-left: auto; display: flex; gap: 8px; flex: none; }
+    .dl-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
     .dl-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border: 1px solid #09D96755; border-radius: 7px; background: #09D96712; color: var(--green); font-size: 13px; font-weight: 600; white-space: nowrap; transition: border-color .15s, background .15s, color .15s; }
     .dl-btn:hover { border-color: var(--green); background: #1D2C27; }
     .dl-btn.ghost { border-color: #39423E; background: transparent; color: #9ED9B4; }
@@ -375,13 +375,26 @@
     });
     // thin/full 直链 + 镜像兜底（ghproxy.net）：按文件名后缀在 assets 里
     // 找，拿不到就保持 releases/latest（不拼文件名，tag 内嵌版本易漂移）。
+    const distributionRoot = "https://download.feelime.workers.dev/";
+    const cloudLinks = {};
     const assetUrls = {};
     document.querySelectorAll('[data-release-asset]').forEach((el) => {
       const asset = (data.assets || []).find(
           a => a.name.endsWith('-' + el.dataset.releaseAsset + '.apk'));
       if (!asset) return;
       el.href = asset.browser_download_url;
-      assetUrls[el.dataset.releaseAsset] = asset.browser_download_url;
+      const kind = el.dataset.releaseAsset;
+      assetUrls[kind] = asset.browser_download_url;
+      if (distributionRoot && /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(data.tag_name) &&
+          asset.name === 'feelime-' + data.tag_name + '-' + kind + '.apk') {
+        const link = document.createElement('a');
+        link.className = 'dl-btn ghost';
+        link.href = distributionRoot + 'apk/' + asset.name;
+        link.textContent = 'Cloudflare';
+        link.setAttribute('aria-label', '从 Cloudflare 下载' + (kind === 'thin' ? '精简版' : '完整版'));
+        el.parentNode.append(link);
+        cloudLinks[kind] = link;
+      }
       const mirror = document.querySelector(
           '[data-release-mirror="' + el.dataset.releaseAsset + '"]');
       if (mirror) mirror.href = 'https://ghproxy.net/' + asset.browser_download_url;
@@ -428,16 +441,18 @@
       const direct = document.querySelector('[data-release-asset="' + kind + '"]');
       const mirror = document.querySelector('[data-release-mirror="' + kind + '"]');
       if (!mirror || !direct) continue;
-      const results = await Promise.all(prefixes.map(prefix => sample(prefix + url)));
+      const urls = prefixes.map(prefix => prefix + url);
+      const cloud = cloudLinks[kind];
+      if (cloud) urls.push(cloud.href);
+      const results = await Promise.all(urls.map(sample));
       const best = results.reduce((index, ms, i) =>
-        i && ms !== false && (index === 0 || ms < results[index]) ? i : index, 0);
-      if (!best) continue;
-      mirror.href = prefixes[best] + url;
-      if (results[0] === false || results[best] < results[0]) {
-        direct.classList.add('ghost');
-        mirror.classList.remove('ghost');
-        mirror.classList.add('recommended');
-      }
+        ms !== false && (index < 0 || ms < results[index]) ? i : index, -1);
+      if (best <= 0) continue;
+      const winner = cloud && best === prefixes.length ? cloud : mirror;
+      winner.href = urls[best];
+      direct.classList.add('ghost');
+      winner.classList.remove('ghost');
+      winner.classList.add('recommended');
     }
   } catch (_) { /* 保持 releases/latest 兜底链接 */ }
 })();
