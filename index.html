@@ -427,14 +427,16 @@ const giteeRelease = (async () => {
     if (navigator.connection && navigator.connection.saveData) return;
     const prefixes = ['', 'https://ghproxy.net/', 'https://gh-proxy.com/', 'https://ghfast.top/'];
     const bytes = 128 * 1024;
-    async function sample(url) {
+    async function sample(url, giteeAsset = false) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
       const start = performance.now();
       try {
         const res = await fetch(url, { cache: 'no-store', credentials: 'omit',
           headers: { Range: 'bytes=0-' + (bytes - 1) }, signal: controller.signal });
-        if (res.status !== 206 || !res.body) return false;
+        // Gitee may ignore Range. Stop its response after the same bounded ZIP sample.
+        const wholeGitee = giteeAsset && res.status === 200 && Number(res.headers.get('Content-Length')) >= bytes;
+        if ((!wholeGitee && res.status !== 206) || !res.body) return false;
         const reader = res.body.getReader();
         let count = 0;
         const signature = [80, 75, 3, 4];
@@ -461,10 +463,10 @@ const giteeRelease = (async () => {
       if (!mirror || !direct) continue;
       const routes = prefixes.map(prefix => prefix + url);
       const giteeIndex = routes.length;
-      const probes = routes.map(sample);
+      const probes = routes.map(url => sample(url));
       if (kind === 'thin') {
         probes.push(giteeRelease.then(release =>
-            release && release.tag === data.tag_name ? sample(release.url) : false));
+            release && release.tag === data.tag_name ? sample(release.url, true) : false));
       }
       const results = await Promise.all(probes);
       const fastest = indices => indices.filter(i => results[i] !== false)
